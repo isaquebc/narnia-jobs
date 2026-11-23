@@ -313,7 +313,8 @@ function PostingCapture({ capture, tabId }: { capture: ExtensionCapture; tabId: 
   const qc = useQueryClient();
   // salvar liga a captura à vaga e pede a análise: a captura recarregada passa a mostrar o acompanhamento
   const save = useMutation({
-    mutationFn: () => api.saveCapturePosting(capture.id),
+    mutationFn: (updatePostingId?: string) =>
+      api.saveCapturePosting(capture.id, updatePostingId ? { updatePostingId } : undefined),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["extension", "capture", capture.id] }),
   });
   const r = capture.reading;
@@ -362,7 +363,7 @@ function PostingCapture({ capture, tabId }: { capture: ExtensionCapture; tabId: 
           {dup ? (
             <Alert tone="info" className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {t("capture.duplicate", {
+                {t(dup.incomplete ? "capture.duplicateIncomplete" : "capture.duplicate", {
                   name: [dup.title, dup.company].filter(Boolean).join(" · "),
                 })}
               </span>
@@ -377,9 +378,33 @@ function PostingCapture({ capture, tabId }: { capture: ExtensionCapture; tabId: 
           ) : null}
           {/* a descrição pode ser longa: o botão fica sempre à vista no pé da janela */}
           <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-border bg-bg px-4 py-3">
-            <Button disabled={save.isPending} onClick={() => save.mutate()}>
-              {save.isPending ? t("capture.saving") : t("capture.save")}
-            </Button>
+            {/* parece a salva: usar ela (guarda o link desta página; sem descrição, a página a completa) ou salvar
+                outra (pedido do dono 2026-11-23) */}
+            {dup ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  className="flex-1"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(dup.id)}
+                >
+                  {save.isPending
+                    ? t("capture.saving")
+                    : t(dup.incomplete ? "capture.updateDuplicate" : "capture.useDuplicate")}
+                </Button>
+                <Button
+                  className="flex-1"
+                  variant="outline"
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(undefined)}
+                >
+                  {t("capture.saveAsNew")}
+                </Button>
+              </div>
+            ) : (
+              <Button disabled={save.isPending} onClick={() => save.mutate(undefined)}>
+                {save.isPending ? t("capture.saving") : t("capture.save")}
+              </Button>
+            )}
             {save.isError ? (
               <Alert tone="danger">
                 {t("capture.saveFail", { message: (save.error as Error).message })}

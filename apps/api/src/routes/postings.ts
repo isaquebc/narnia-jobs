@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   analysisStale,
   buildPreAnalysis,
+  canonicalUrl,
   confirmPostingNote,
   decideDuplicate,
   duplicatePostings,
@@ -22,6 +23,7 @@ import {
   PostingContactInputSchema,
   PostingCreateSchema,
   PostingFieldsSchema,
+  PostingLinkCreateSchema,
   PostingNoteInputSchema,
   PostingPatchSchema,
 } from "@narnia-jobs/shared";
@@ -180,6 +182,30 @@ export function postingsRoutes(deps: {
     },
   );
 
+  // vários links na vaga (pedido do dono 2026-11-23): LinkedIn e o site da candidatura na mesma vaga
+  app.post("/api/postings/:id/links", validate("json", PostingLinkCreateSchema), (c) => {
+    const id = c.req.param("id");
+    if (!repos.postings.get(id)) return notFound(c);
+    const { url } = c.req.valid("json");
+    const canonical = canonicalUrl(url);
+    const owner = canonical ? repos.postings.findByCanonicalUrl(canonical, id)[0] : undefined;
+    if (owner)
+      return apiError(c, 409, "link_in_use", "Este link já está em outra vaga salva.", {
+        postingId: owner.id,
+      });
+    const link = repos.postings.addLink(id, url);
+    if (!link) return apiError(c, 409, "link_exists", "Este link já está nesta vaga.");
+    touched(id);
+    return c.json({ link }, 201);
+  });
+
+  app.delete("/api/postings/:id/links/:linkId", (c) => {
+    const id = c.req.param("id");
+    if (!repos.postings.removeLink(id, c.req.param("linkId"))) return notFound(c);
+    touched(id);
+    return c.body(null, 204);
+  });
+
   // refazer a extração (depois de editar a JD, ou depois de erro)
   app.post("/api/postings/:id/extract", async (c) => {
     if (!deps.queue || !deps.dataDir)
@@ -202,6 +228,7 @@ export function postingsRoutes(deps: {
       posting,
       contacts: repos.postingContacts.list(posting.id),
       notes: repos.postingNotes.list(posting.id),
+      links: repos.postings.links(posting.id),
       duplicates: duplicatePostings(repos, posting).map((p) => p.id),
       // outras vagas da mesma empresa com o mesmo role (alerta da página, F06-11)
       related: relatedPostings(repos, posting),

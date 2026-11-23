@@ -175,6 +175,82 @@ describe("F12/M2 · captura de vaga pela extensão", () => {
     });
   });
 
+  it('parece uma vaga salva sem descrição (do e-mail, link que não abriu): "Atualizar vaga salva" completa a salva em vez de criar outra (pedido do dono 2026-11-23)', async () => {
+    t = makeTestApp();
+    const mail = t.repos.postings.create({
+      title: "Engenheira Backend",
+      company: "Acme Pagamentos",
+      postingUrl: "https://www.linkedin.com/comm/jobs/view/999",
+    });
+    const token = await device(t);
+    const a = await capture(t, token, withJsonLd, "https://outro.example/y");
+    expect((await get(t, a.body.id)).capture).toMatchObject({
+      postingId: null,
+      duplicate: { id: mail.id, incomplete: true },
+    });
+    const r = await t.api(`/api/extension/captures/${a.body.id}/posting`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ updatePostingId: mail.id }),
+    });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as { posting: { id: string } }).posting.id).toBe(mail.id);
+    expect(t.repos.postings.list()).toHaveLength(1);
+    expect(t.repos.postings.get(mail.id)?.jdText).toContain("Kafka e PostgreSQL");
+    expect((await get(t, a.body.id)).capture.postingId).toBe(mail.id);
+    expect(t.queue.tasks.map((x) => x.type)).toEqual(["posting.extract"]);
+  });
+
+  it('"Salvar como nova vaga" cria outra; "Usar a vaga salva" com descrição só liga e guarda o link da página', async () => {
+    t = makeTestApp();
+    const mail = t.repos.postings.create({
+      title: "Engenheira Backend",
+      company: "Acme Pagamentos",
+    });
+    const full = t.repos.postings.create({
+      title: "Outra",
+      company: "Outra",
+      jdText: "texto",
+      postingUrl: "https://www.linkedin.com/jobs/view/1234567",
+    });
+    const token = await device(t);
+    const app = t;
+    const save = (id: string, body?: unknown) =>
+      app.api(`/api/extension/captures/${id}/posting`, {
+        method: "POST",
+        ...(body
+          ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+          : {}),
+      });
+    const a = await capture(t, token, withJsonLd, "https://outro.example/y");
+    const b = await capture(t, token, withJsonLd, "https://acme.gupy.io/jobs/42?utm_source=li");
+    expect((await save(a.body.id, { updatePostingId: "nao-existe" })).status).toBe(404);
+    const created = await save(a.body.id);
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { posting: { id: string } }).posting.id).not.toBe(mail.id);
+    expect(t.repos.postings.get(mail.id)?.jdText ?? null).toBeNull();
+    const used = await save(b.body.id, { updatePostingId: full.id });
+    expect(used.status).toBe(200);
+    expect(t.repos.postings.get(full.id)?.jdText).toBe("texto");
+    expect(t.repos.postings.links(full.id).map((x) => x.url)).toEqual([
+      "https://acme.gupy.io/jobs/42?utm_source=li",
+    ]);
+    // a mesma página de novo abre a salva direto, pelo link extra
+    const again = await capture(t, token, withJsonLd, "https://acme.gupy.io/jobs/42");
+    expect((await get(t, again.body.id)).capture.postingId).toBe(full.id);
+  });
+
+  it("parece uma vaga salva com descrição: o aviso não marca incompleta", async () => {
+    t = makeTestApp();
+    t.repos.postings.create({
+      title: "Engenheira Backend",
+      company: "Acme Pagamentos",
+      jdText: "já lida",
+    });
+    const a = await capture(t, await device(t), withJsonLd, "https://outro.example/y");
+    expect((await get(t, a.body.id)).capture.duplicate).toMatchObject({ incomplete: false });
+  });
+
   it("valida a entrada: sem HTML, link que não é http(s), sem autenticação", async () => {
     t = makeTestApp();
     const token = await device(t);

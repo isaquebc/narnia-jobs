@@ -21,6 +21,7 @@ import { AnalysisCard, PreAnalysisCard } from "./PostingAnalysis";
 import { ArchivedPostingBanner, ArchivePostingButton } from "./PostingArchive";
 import { PostingAssets } from "./PostingAssets";
 import { PostingContactsSummary } from "./PostingContactsSummary";
+import { PostingExtraLinks } from "./PostingExtraLinks";
 import { PostingForm } from "./PostingForm";
 import { ContactsCard, DuplicateDialog, NotesCard } from "./PostingSections";
 import { CODERS_BOARD, isHttpUrl, postingWho, statusTone } from "./PostingsPage";
@@ -83,7 +84,7 @@ export function PostingPage({
   });
   if (detail.isError) return <ErrorState error={detail.error} />;
   if (!detail.data) return <p className="text-sm text-muted-fg">…</p>;
-  const { posting, contacts, notes, related = [] } = detail.data;
+  const { posting, contacts, notes, links = [], related = [] } = detail.data;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -240,6 +241,7 @@ export function PostingPage({
         <div className="flex flex-col gap-4">
           <PostingAssets postingId={postingId} onGenerate={setGenerating} />
           <PostingContactsSummary postingId={postingId} contacts={contacts} />
+          <PostingExtraLinks postingId={postingId} mainUrl={posting.postingUrl} links={links} />
           <PreAnalysisCard pre={posting.preAnalysis as PreAnalysis | null} />
         </div>
       </div>
