@@ -49,7 +49,8 @@ test("F04/E2E-19 ingestão pela conversa no painel: progresso, aviso do fim pelo
     .getByRole("textbox", { name: "Mensagem para o recrutador" })
     .fill(`texto: ${STORY} Segunda vez pelo painel do E2E-19.`);
   await page.getByRole("button", { name: "Enviar" }).click();
-  const cards = page.getByRole("list", { name: "Ingestões da conversa" }).getByRole("listitem");
+  // só os filhos diretos: a revisão do card novo tem a própria lista de propostas, com listitems aninhados
+  const cards = page.getByRole("list", { name: "Ingestões da conversa" }).locator(":scope > li");
   await expect(cards).toHaveCount(2, { timeout: 60_000 });
   await expect(cards.nth(1).getByText("Finalizada")).toBeVisible();
   await expect(
