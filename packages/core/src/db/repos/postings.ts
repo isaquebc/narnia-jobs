@@ -13,6 +13,7 @@ import {
   type PostingCreate,
   type PostingDuplicateCheck,
   type PostingFieldName,
+  type PostingLink,
   type PostingNote,
   PostingNoteSchema,
   type PostingPatch,
@@ -162,8 +163,16 @@ export interface PostingsRepo {
   /** Vagas do e-mail não arquivadas sem score completo (para o provisório). */
   needingProvisionalScore(limit: number): Posting[];
   setCanonicalUrl(id: string, url: string | null): void;
-  /** Vagas com o mesmo link canônico (F14: duplicata por SQL, sem o teto de 500 do `list`). */
+  /**
+   * Vagas com o mesmo link canônico (F14: duplicata por SQL, sem o teto de 500 do `list`), no principal ou num link
+   * extra (pedido do dono 2026-11-23).
+   */
   findByCanonicalUrl(url: string, excludeId?: string): Posting[];
+  /** Links extras da vaga, na ordem em que entraram. */
+  links(id: string): PostingLink[];
+  /** Guarda um link extra; `null` se é o principal, se já está na vaga ou se não é um link http(s). */
+  addLink(id: string, url: string): PostingLink | null;
+  removeLink(id: string, linkId: string): boolean;
   /** Vagas da mesma empresa (sem caixa, acento nem sufixo jurídico; correção 2026-11-11), arquivadas inclusive. */
   byCompany(company: string): Posting[];
   /** Vagas criadas por um e-mail (origem `email` apontando para ele), arquivadas inclusive. */
@@ -366,11 +375,41 @@ export function postingsRepo(db: Db): PostingsRepo {
     },
     findByCanonicalUrl(url, excludeId) {
       return (
-        q("select * from posting where canonical_url = ? and id <> ? order by created_at desc").all(
-          url,
-          excludeId ?? "",
-        ) as Row[]
+        q(
+          `select * from posting where (canonical_url = ?
+             or id in (select posting_id from posting_link where canonical_url = ?))
+             and id <> ? order by created_at desc`,
+        ).all(url, url, excludeId ?? "") as Row[]
       ).map(mapPosting);
+    },
+    links(id) {
+      return (
+        q("select * from posting_link where posting_id = ? order by created_at, rowid").all(
+          id,
+        ) as Row[]
+      ).map((r) => ({
+        id: String(r.id),
+        postingId: String(r.posting_id),
+        url: String(r.url),
+        createdAt: String(r.created_at),
+      }));
+    },
+    addLink(id, url) {
+      const canonical = canonicalUrl(url);
+      const p = repo.get(id);
+      if (!canonical || !p || !/^https?:\/\//i.test(url)) return null;
+      if (p.postingUrl && canonicalUrl(p.postingUrl) === canonical) return null;
+      const link = { id: newId(), postingId: id, url, createdAt: nowUtc() };
+      const r = q(
+        `insert into posting_link (id, posting_id, url, canonical_url, created_at) values (?, ?, ?, ?, ?)
+           on conflict (posting_id, canonical_url) do nothing`,
+      ).run(link.id, id, url, canonical, link.createdAt);
+      return r.changes ? link : null;
+    },
+    removeLink(id, linkId) {
+      return (
+        q("delete from posting_link where id = ? and posting_id = ?").run(linkId, id).changes > 0
+      );
     },
     byCompany(company) {
       return (q("select * from posting where company is not null").all() as Row[])

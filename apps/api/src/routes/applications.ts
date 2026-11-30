@@ -32,6 +32,8 @@ export function applicationsRoutes(deps: {
     if (postingId && !deps.repos.postings.get(postingId))
       return apiError(c, 404, "posting_not_found", "Vaga não encontrada");
     deps.repos.applications.setPosting(f.id, postingId);
+    // o formulário costuma estar em outro site (pedido do dono 2026-11-23): o link dele fica na vaga
+    if (postingId) deps.repos.postings.addLink(postingId, f.url);
     // vaga ligada a um formulário pronto: as respostas sugeridas vêm agora (F12-11, F12/M4)
     if (postingId && f.status === "ready" && answerableQuestions(f.questions).length && deps.queue)
       await enqueueAnswers(deps.repos, deps.queue, f.id);

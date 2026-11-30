@@ -80,7 +80,7 @@ describe("F12/M2 · janela da extensão: vaga", () => {
     expect(screen.getByText(/vagas\.example/)).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Salvar vaga" }));
-    expect(saveCapturePosting).toHaveBeenCalledWith("c1");
+    expect(saveCapturePosting).toHaveBeenCalledWith("c1", undefined);
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("Vaga salva no narnia.");
     // salvar também analisa: a janela acompanha a extração (pedido do dono, 2026-10-23)
@@ -106,12 +106,16 @@ describe("F12/M2 · janela da extensão: vaga", () => {
     expect(screen.queryByRole("button", { name: "Salvar vaga" })).toBeNull();
   });
 
-  it("parece uma vaga já salva: avisa e oferece abrir a salva, sem impedir salvar", async () => {
+  it('parece uma vaga já salva: avisa, oferece abrir a salva, "Usar a vaga salva" ou "Salvar como nova vaga"', async () => {
+    const saveCapturePosting = vi.fn(async () => ({ posting, job: null }));
     renderApp({
       api: {
         ...shellApi,
+        saveCapturePosting,
         getExtensionCapture: async () => ({
-          capture: capture({ duplicate: { id: "p9", title: "Backend Sr", company: "Acme" } }),
+          capture: capture({
+            duplicate: { id: "p9", title: "Backend Sr", company: "Acme", incomplete: false },
+          }),
         }),
       },
       initialUrl: "/candidatura?captura=c1",
@@ -121,7 +125,36 @@ describe("F12/M2 · janela da extensão: vaga", () => {
       "href",
       "/vagas/p9",
     );
-    expect(screen.getByRole("button", { name: "Salvar vaga" })).toBeEnabled();
+    // a mesma vaga por outro site (LinkedIn × site da candidatura): usar a salva guarda este link nela
+    expect(screen.queryByRole("button", { name: "Salvar vaga" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Usar a vaga salva" }));
+    expect(saveCapturePosting).toHaveBeenLastCalledWith("c1", { updatePostingId: "p9" });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar como nova vaga" }));
+    expect(saveCapturePosting).toHaveBeenLastCalledWith("c1", undefined);
+  });
+
+  it('parece uma vaga salva sem descrição (do e-mail): oferece "Atualizar vaga salva" ou "Salvar como nova vaga" (pedido do dono 2026-11-23)', async () => {
+    const saveCapturePosting = vi.fn(async () => ({ posting, job: null }));
+    renderApp({
+      api: {
+        ...shellApi,
+        getExtensionCapture: async () => ({
+          capture: capture({
+            duplicate: { id: "p9", title: "Backend Sr", company: "Acme", incomplete: true },
+          }),
+        }),
+        saveCapturePosting,
+      },
+      initialUrl: "/candidatura?captura=c1",
+    });
+    expect(
+      await screen.findByText(/"Backend Sr · Acme" já salva está sem a descrição/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar vaga" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar vaga salva" }));
+    expect(saveCapturePosting).toHaveBeenLastCalledWith("c1", { updatePostingId: "p9" });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar como nova vaga" }));
+    expect(saveCapturePosting).toHaveBeenLastCalledWith("c1", undefined);
   });
 
   it("captura já salva: mostra o link da vaga e o acompanhamento em vez do botão", async () => {

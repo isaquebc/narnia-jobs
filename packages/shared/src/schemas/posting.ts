@@ -288,6 +288,15 @@ export const PostingContactSchema = z.object({
 });
 export type PostingContact = z.infer<typeof PostingContactSchema>;
 
+/** Link extra da vaga (pedido do dono 2026-11-23): o principal é `postingUrl`; estes contam na busca por link. */
+export const PostingLinkSchema = z.object({
+  id: IdSchema,
+  postingId: IdSchema,
+  url: z.string(),
+  createdAt: IsoDateTimeSchema,
+});
+export type PostingLink = z.infer<typeof PostingLinkSchema>;
+
 export const NoteAuthorSchema = z.enum(["user", "recruiter"]);
 export type NoteAuthor = z.infer<typeof NoteAuthorSchema>;
 

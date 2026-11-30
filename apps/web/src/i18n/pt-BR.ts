@@ -1916,6 +1916,11 @@ export const ptBR = {
     open: "Abrir a vaga no narnia",
     duplicate: 'Parece a vaga "{name}" já salva.',
     openDuplicate: "Abrir a salva",
+    duplicateIncomplete:
+      'A vaga "{name}" já salva está sem a descrição (veio do e-mail e o link não abriu). Atualize a salva com esta página ou salve como uma nova vaga.',
+    updateDuplicate: "Atualizar vaga salva",
+    useDuplicate: "Usar a vaga salva",
+    saveAsNew: "Salvar como nova vaga",
     saveFail: "Não consegui salvar a vaga: {message}",
     paste: "Colar a descrição em Vagas",
     step: {
@@ -2339,6 +2344,15 @@ export const ptBR = {
       feedbackHelp:
         "Abre uma conversa da vaga com o recrutador, já com a vaga e este documento no contexto. Ele refaz e manda o link.",
       feedbackSubmit: "Abrir conversa",
+    },
+    links: {
+      title: "Links da vaga",
+      hint: "O anúncio e o site da candidatura: abrir qualquer um deles pela extensão acha esta vaga.",
+      main: "principal",
+      input: "Novo link",
+      add: "Adicionar link",
+      remove: "Remover o link {url}",
+      openOther: "Abrir a outra vaga",
     },
     notes: {
       title: "Notas",

@@ -28,6 +28,7 @@ import type {
   EvidenceFile,
   ExtensionCapture,
   ExtensionCaptureActivityResponse,
+  ExtensionCaptureSaveRequest,
   ExtensionDevicesResponse,
   ExtensionPairingResponse,
   FactAliasDto,
@@ -76,6 +77,7 @@ import type {
   PostingArchiveRequest,
   PostingContact,
   PostingContactInput,
+  PostingLink,
   PostingListItem,
   PostingModels,
   PostingNote,
@@ -398,10 +400,10 @@ export function createApiClient(opts: ApiClientOptions = {}) {
       ),
     getExtensionCapture: (id: string) =>
       request<{ capture: ExtensionCapture }>(`/api/extension/captures/${encodeURIComponent(id)}`),
-    saveCapturePosting: (id: string) =>
+    saveCapturePosting: (id: string, body?: ExtensionCaptureSaveRequest) =>
       request<{ posting: Posting; job: Job | null }>(
         `/api/extension/captures/${encodeURIComponent(id)}/posting`,
-        { method: "POST" },
+        body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" },
       ),
     /** "Analisar de novo" na janela da extensão: abre a conversa da análise da vaga salva. */
     getApplication: (id: string) =>
@@ -872,6 +874,16 @@ export function createApiClient(opts: ApiClientOptions = {}) {
         `/api/postings/${encodeURIComponent(id)}/contacts/${encodeURIComponent(contactId)}/pin`,
         json({ pinned }),
       ),
+    /** Vários links na vaga (pedido do dono 2026-11-23). */
+    addPostingLink: (id: string, url: string) =>
+      request<{ link: PostingLink }>(
+        `/api/postings/${encodeURIComponent(id)}/links`,
+        json({ url }),
+      ),
+    deletePostingLink: (id: string, linkId: string) =>
+      request<null>(`/api/postings/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}`, {
+        method: "DELETE",
+      }),
     deletePostingContact: (id: string, contactId: string) =>
       request<null>(
         `/api/postings/${encodeURIComponent(id)}/contacts/${encodeURIComponent(contactId)}`,
@@ -1210,6 +1222,8 @@ export interface PostingDetail {
   posting: Posting;
   contacts: PostingContact[];
   notes: PostingNote[];
+  /** Links extras (o principal é `posting.postingUrl`). */
+  links?: PostingLink[];
   duplicates: string[];
   /** Outras vagas da mesma empresa com o mesmo role (alerta da página). */
   related?: Posting[];

@@ -898,9 +898,17 @@ export const ExtensionCaptureSchema = z.object({
   reading: ExtensionCaptureReadingSchema,
   /** Vaga em que a captura virou (Salvar vaga). */
   postingId: z.string().nullable(),
-  /** Vaga já salva que parece ser esta (mesmo link, ou mesma empresa e cargo). */
+  /**
+   * Vaga já salva que parece ser esta (mesmo link, ou mesma empresa e cargo). `incomplete`: a salva não tem a
+   * descrição (veio do e-mail e o link não abriu), e a janela oferece atualizá-la com esta página ou salvar outra.
+   */
   duplicate: z
-    .object({ id: z.string(), title: z.string().nullable(), company: z.string().nullable() })
+    .object({
+      id: z.string(),
+      title: z.string().nullable(),
+      company: z.string().nullable(),
+      incomplete: z.boolean(),
+    })
     .nullable(),
   /** "Salvar vaga" também analisa: o pedido, a conversa da análise e o erro ao abrir (ex.: `session_limit`). */
   analysis: z.object({
@@ -916,6 +924,22 @@ export const ExtensionCaptureSchema = z.object({
   mode: z.enum(["auto", "posting", "form"]),
 });
 export type ExtensionCapture = z.infer<typeof ExtensionCaptureSchema>;
+
+/** "Salvar vaga" (F12/M2): sem corpo cria a vaga; `updatePostingId` completa a salva sem descrição (pedido do dono 2026-11-23). */
+export const ExtensionCaptureSaveRequestSchema = z.object({
+  updatePostingId: z.string().min(1).optional(),
+});
+export type ExtensionCaptureSaveRequest = z.infer<typeof ExtensionCaptureSaveRequestSchema>;
+
+/** Link extra da vaga (pedido do dono 2026-11-23): só http(s). */
+export const PostingLinkCreateSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .url()
+    .max(2000)
+    .refine((v) => /^https?:\/\//i.test(v), "Use um link http(s)."),
+});
 
 /** Formulário de candidatura na janela (F12/M3): perguntas na ordem da página e o valor dos campos óbvios. */
 export const ApplicationFormViewSchema = z.object({

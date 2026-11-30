@@ -17,6 +17,7 @@ import {
   ExtensionCaptureCreateRequestSchema,
   ExtensionCaptureFormRequestSchema,
   type ExtensionCaptureReading,
+  ExtensionCaptureSaveRequestSchema,
   ExtensionPairRequestSchema,
   type Posting,
 } from "@narnia-jobs/shared";
@@ -84,6 +85,9 @@ export function extensionRoutes(deps: {
     }
     deps.repos.postings.touchInteraction(posting.id);
     deps.repos.extension.linkCapturePosting(captureId, posting.id);
+    // a página pode ser de outro site (LinkedIn × site da candidatura): o link fica na vaga (pedido do dono 2026-11-23)
+    const url = deps.repos.extension.getCapture(captureId)?.url;
+    if (url) deps.repos.postings.addLink(posting.id, url);
     if (!deps.repos.jobAnalyses.list(posting.id).length) {
       deps.repos.extension.requestCaptureAnalysis(captureId);
       // a análise já começou por outra captura desta vaga: a janela acompanha a mesma conversa, sem abrir outra
@@ -185,11 +189,14 @@ export function extensionRoutes(deps: {
       } else if (read.ok) {
         // a página de uma vaga já salva abre a salva (pedido do dono 2026-11-12), sem "Salvar vaga"; a descrição que
         // faltava nela (vaga do e-mail, link que não abriu) vem desta página
-        const same = findSamePosting(deps.repos.postings.list(), {
-          url: b.url,
-          title: read.title,
-          company: read.company,
-        });
+        const canonical = canonicalUrl(b.url);
+        const same =
+          (canonical ? deps.repos.postings.findByCanonicalUrl(canonical)[0] : undefined) ??
+          findSamePosting(deps.repos.postings.list(), {
+            url: b.url,
+            title: read.title,
+            company: read.company,
+          });
         if (same) await attach(capture.id, same, read.text, b.html);
       }
       return c.json({ id: capture.id }, 201);
@@ -227,7 +234,14 @@ export function extensionRoutes(deps: {
       createdAt: capture.createdAt,
       reading,
       postingId: capture.postingId,
-      duplicate: likely ? { id: likely.id, title: likely.title, company: likely.company } : null,
+      duplicate: likely
+        ? {
+            id: likely.id,
+            title: likely.title,
+            company: likely.company,
+            incomplete: !likely.jdText,
+          }
+        : null,
       analysis: {
         requested: capture.analysisRequestedAt !== null,
         sessionId: capture.analysisSessionId,
@@ -249,6 +263,16 @@ export function extensionRoutes(deps: {
     const p = capture.payload as CapturePayload;
     if (!p.ok) return apiError(c, 422, p.code, p.message);
     if (!deps.queue) return apiError(c, 503, "queue_unavailable", "Fila indisponível");
+    // corpo opcional: sem ele, cria a vaga; com `updatePostingId`, completa a salva sem descrição
+    const raw = c.req.header("content-type")?.includes("json")
+      ? await c.req.json().catch(() => null)
+      : {};
+    const parsed = ExtensionCaptureSaveRequestSchema.safeParse(raw ?? {});
+    if (!parsed.success) return apiError(c, 400, "invalid_body", "Corpo inválido");
+    const target = parsed.data.updatePostingId
+      ? deps.repos.postings.get(parsed.data.updatePostingId)
+      : undefined;
+    if (target === null) return apiError(c, 404, "not_found", "Vaga não encontrada");
     let html: string | null = null;
     try {
       html = readFileSync(capturePath(deps.dataDir, capture.id), "utf8");
@@ -263,6 +287,12 @@ export function extensionRoutes(deps: {
           .findByCanonicalUrl(canonical)
           .find((x) => x.source === "email" && !x.jdText)
       : undefined;
+    // "Atualizar vaga salva" (pedido do dono 2026-11-23): a salva parecida veio sem descrição; esta página a completa
+    if (target) {
+      // com a descrição, só liga a captura e guarda o link desta página; sem ela, a página também completa a vaga
+      const job = await attach(capture.id, target, p.text, html);
+      return c.json({ posting: deps.repos.postings.get(target.id), job, completed: true }, 200);
+    }
     if (fromMail && p.text) {
       const job = await attach(capture.id, fromMail, p.text, html);
       return c.json({ posting: deps.repos.postings.get(fromMail.id), job, completed: true }, 200);

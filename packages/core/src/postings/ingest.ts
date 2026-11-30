@@ -233,6 +233,8 @@ export function decideDuplicate(
       sources[f] = incoming.fieldSources[f] ?? "model";
     }
     repos.postings.update(savedId, patch, { sources });
+    // vários links (pedido do dono 2026-11-23): o link antigo da salva fica como extra se o principal mudou
+    if (saved.postingUrl) repos.postings.addLink(savedId, saved.postingUrl);
     if (incoming.preAnalysis) repos.postings.setPreAnalysis(savedId, incoming.preAnalysis);
     // F14/M4 (defeito 4 de §2.0.4): leva o contato inteiro (LinkedIn, papel, data, resumo) e não repete quem a vaga
     // salva já tem (mesmo e-mail ou LinkedIn); a indicação ("quem indicou") é religada pelo nome depois
@@ -270,6 +272,9 @@ export function decideDuplicate(
     for (const n of repos.postingNotes.list(postingId))
       repos.postingNotes.add(savedId, n.author, n.body);
   }
+  // o link da nova (e os extras dela) passam para a salva: abrir esse link de novo acha a salva
+  if (incoming.postingUrl) repos.postings.addLink(savedId, incoming.postingUrl);
+  for (const l of repos.postings.links(postingId)) repos.postings.addLink(savedId, l.url);
   // a janela da extensão que salvou a nova passa a acompanhar a salva (F12/M2)
   repos.extension.moveCaptures(postingId, savedId);
   repos.postings.remove(postingId);
